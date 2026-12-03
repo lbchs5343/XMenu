@@ -1,0 +1,17 @@
+diff --git a/src/backends/PedBackend_vc.cpp b/src/backends/PedBackend_vc.cpp
+index 8274850..f0d6fea 100644
+--- a/src/backends/PedBackend_vc.cpp
++++ b/src/backends/PedBackend_vc.cpp
+@@ -74,6 +74,12 @@ void* SpawnNearPlayer(unsigned int modelId, const Types::PedSpawnOptions& option
+     plugin::Command<plugin::Commands::CREATE_CHAR>(options.pedType, model, position.x, position.y, position.z, &handle);
+     CPed* ped = CPools::GetPed(handle);
+     ApplyOptions(ped, options);
++    if (!options.freeze) {
++        // CREATE_CHAR 创建的是脚本 ped，VC 引擎不会自动派发漫游任务，
++        // 不显式派发就会一直站着不动。009C CHAR_WANDER_DIR 的方向参数
++        // 传 -1（超出 0..7）让游戏随机选择漫游方向。
++        plugin::Command<plugin::Commands::CHAR_WANDER_DIR>(handle, -1);
++    }
+     CStreaming::SetModelIsDeletable(model);
+     return ped;
+ }

@@ -28,6 +28,11 @@ jobs:
           path: XBase
           fetch-depth: 0
 
+      - name: Apply VC ped wander fix to XBase
+        shell: pwsh
+        working-directory: XBase
+        run: git apply --ignore-whitespace ../XMenu/patches/vc-ped-wander.patch
+
       - name: Checkout plugin-sdk
         uses: actions/checkout@v4
         with:
