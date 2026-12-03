@@ -1,0 +1,103 @@
+name: Build & Release (Win32)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    env:
+      PLUGIN_SDK_DIR: ${{ github.workspace }}\plugin-sdk
+
+    steps:
+      - name: Checkout XMenu fork
+        uses: actions/checkout@v4
+        with:
+          path: XMenu
+          fetch-depth: 0
+
+      - name: Checkout XBase (upstream)
+        uses: actions/checkout@v4
+        with:
+          repository: YuiNijika/XBase
+          path: XBase
+          fetch-depth: 0
+
+      - name: Checkout plugin-sdk
+        uses: actions/checkout@v4
+        with:
+          repository: DK22Pac/plugin-sdk
+          path: plugin-sdk
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install pnpm
+        shell: pwsh
+        run: npm install -g pnpm@10
+
+      - name: Build XMenu React UI
+        shell: pwsh
+        working-directory: XMenu/react
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - name: Build XBase panel
+        shell: pwsh
+        working-directory: XBase/panel
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate plugin-sdk projects
+        shell: cmd
+        working-directory: plugin-sdk
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          tools\premake\premake5.exe vs2022 --file="%PLUGIN_SDK_DIR%\tools\premake\premake5.lua"
+
+      - name: Build XBase and stage SDK
+        shell: cmd
+        working-directory: XBase
+        run: Build.bat Release --toolset v143 --no-pause
+
+      - name: Build XMenu
+        shell: cmd
+        working-directory: XMenu
+        run: Build.bat Release --toolset v143 --no-pause
+
+      - name: Package release
+        shell: pwsh
+        run: |
+          $version = (Get-Content XMenu/src/data/package.json -Raw | ConvertFrom-Json).version
+          if (-not $version.StartsWith('v')) { $version = "v$version" }
+          $tag = $version
+          $asset = "XMenu-$tag-win32.zip"
+          Compress-Archive -Path XMenu/build/bin/* -DestinationPath $asset -Force
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view $env:TAG 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $env:ASSET --clobber
+          } else {
+            gh release create $env:TAG $env:ASSET --title $env:TAG --generate-notes
+          }
