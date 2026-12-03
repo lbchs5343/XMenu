@@ -21,10 +21,11 @@ jobs:
           path: XMenu
           fetch-depth: 0
 
-      - name: Checkout XBase (upstream)
+      - name: Checkout XBase (official v0.1.2-rc commit)
         uses: actions/checkout@v4
         with:
           repository: YuiNijika/XBase
+          ref: 792e7d81e59c67a8625adfb326369320490f89f2
           path: XBase
           fetch-depth: 0
 
@@ -83,6 +84,17 @@ jobs:
         shell: cmd
         working-directory: XMenu
         run: Build.bat Release --toolset v143 --no-pause
+
+      - name: Replace runtime DLLs with official ones
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/YuiNijika/XMenu/releases/download/v0.1.2-rc/XMenu-III.VC.SA-v0.1.2-rc.zip" -OutFile official.zip
+          Expand-Archive -Path official.zip -DestinationPath official -Force
+          Copy-Item official/XBase/Library/XBaseSA.dll XMenu/build/bin/XBase/Library/XBaseSA.dll -Force
+          Copy-Item official/XBase/Library/XBaseVC.dll XMenu/build/bin/XBase/Library/XBaseVC.dll -Force
+          Copy-Item official/XBase/Library/XBaseIII.dll XMenu/build/bin/XBase/Library/XBaseIII.dll -Force
+          Copy-Item official/XBase/Library/WebView2Loader.dll XMenu/build/bin/XBase/Library/WebView2Loader.dll -Force
+          Get-FileHash XMenu/build/bin/XBase/Library/XBaseVC.dll | Select-Object -ExpandProperty Hash
 
       - name: Package release
         shell: pwsh
